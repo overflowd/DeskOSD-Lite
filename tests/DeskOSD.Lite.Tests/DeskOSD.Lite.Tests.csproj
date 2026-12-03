@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DeskOSD.Lite.Core\DeskOSD.Lite.Core.csproj" />
+    <ProjectReference Include="..\..\src\DeskOSD.Lite.App\DeskOSD.Lite.App.csproj" />
   </ItemGroup>
 
   <ItemGroup>

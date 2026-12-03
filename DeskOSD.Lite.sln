@@ -4,6 +4,8 @@ VisualStudioVersion = 17.12.35506.116
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeskOSD.Lite.Core", "src\DeskOSD.Lite.Core\DeskOSD.Lite.Core.csproj", "{A1B2C3D4-1111-4A11-9A11-111111111111}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeskOSD.Lite.App", "src\DeskOSD.Lite.App\DeskOSD.Lite.App.csproj", "{A1B2C3D4-2222-4A22-9A22-222222222222}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeskOSD.Lite.Tests", "tests\DeskOSD.Lite.Tests\DeskOSD.Lite.Tests.csproj", "{A1B2C3D4-3333-4A33-9A33-333333333333}"
 EndProject
 Global
@@ -16,6 +18,10 @@ Global
 		{A1B2C3D4-1111-4A11-9A11-111111111111}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1B2C3D4-1111-4A11-9A11-111111111111}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1B2C3D4-1111-4A11-9A11-111111111111}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1B2C3D4-2222-4A22-9A22-222222222222}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B2C3D4-2222-4A22-9A22-222222222222}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B2C3D4-2222-4A22-9A22-222222222222}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B2C3D4-2222-4A22-9A22-222222222222}.Release|Any CPU.Build.0 = Release|Any CPU
 		{A1B2C3D4-3333-4A33-9A33-333333333333}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{A1B2C3D4-3333-4A33-9A33-333333333333}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1B2C3D4-3333-4A33-9A33-333333333333}.Release|Any CPU.ActiveCfg = Release|Any CPU
