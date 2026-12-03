@@ -18,7 +18,7 @@
 
 ## Overview
 
-**DeskOSD-Lite** is the ultra-focused companion to [DeskOSD](https://github.com/overflowd/DeskOSD). It places a clean monitor icon directly on your Windows taskbar — immediately to the left of the system tray overflow chevron (`^`) — and opens a compact Windows 11 Fluent flyout directly above the icon for live **Brightness** (`0x10`) and **Contrast** (`0x12`) adjustments over **DDC/CI** (`dxva2.dll`).
+**DeskOSD-Lite** is the ultra-focused companion to [DeskOSD](https://github.com/overflowd/DeskOSD). It installs cleanly as a lightweight Windows taskbar widget — placing a monitor icon immediately to the left of the system tray overflow chevron (`^`) — and opens a compact Windows 11 Fluent flyout directly above the icon for live **Brightness** (`0x10`) and **Contrast** (`0x12`) adjustments over **DDC/CI** (`dxva2.dll`).
 
 Looking for full monitor OSD controls (color temperature, input switching, presets, raw VCP developer tools)? Use the full [DeskOSD](https://github.com/overflowd/DeskOSD) app — both can run side-by-side without conflict.
 
@@ -30,20 +30,28 @@ Looking for full monitor OSD controls (color temperature, input switching, prese
 - **Universal Taskbar Positioning**
   - Supports all four taskbar edges (Bottom, Top, Left, Right) and Per-Monitor V2 DPI scaling.
   - Automatically avoids overlapping other third-party taskbar overlay widgets (such as mouse battery or network speed monitors).
-  - Supports **`Shift + Drag`** along the taskbar to fine-tune horizontal placement (persisted automatically; right-click **Reset Icon Position** to revert).
+  - Supports **`Shift + Drag`** along the taskbar to fine-tune placement (persisted automatically; right-click **Reset Icon Position** to revert).
   - Automatically hides during fullscreen games/videos and when the taskbar auto-hides, and recovers seamlessly after `explorer.exe` restarts.
 - **Compact Multi-Monitor Selector** — Shows a clean monitor title for single-display setups and switches to a compact dropdown selector when 2+ monitors are connected, keeping the flyout height minimal.
 - **Right-Click Context Menu** — Quick access to **Refresh Monitors**, **Start with Windows** (off by default), **Reset Icon Position**, and **Exit**.
 
+## Installation
+
+Download the latest **`DeskOSD-Lite-Setup.exe`** from [GitHub Releases](https://github.com/overflowd/DeskOSD-Lite/releases) and run the installer:
+
+- Installs per-user with no admin elevation required (includes a clean uninstaller in Windows Apps).
+- Optional checkbox to start automatically with Windows.
+- Self-contained — no separate .NET runtime download required.
+
 ## Requirements
 
 - Windows 10 or Windows 11 (x64)
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) (to build from source)
 - External monitor with **DDC/CI enabled** in its on-screen menu
+- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) and [Inno Setup 6](https://jrsoftware.org/isinfo.php) (only if building from source)
 
 > **Note:** Built-in laptop panels (eDP) typically do not expose DDC/CI.
 
-## Getting Started
+## Building from Source
 
 ```powershell
 # Clone the repository
@@ -53,14 +61,11 @@ cd DeskOSD-Lite
 # Run unit tests
 dotnet test DeskOSD.Lite.sln -c Release
 
-# Launch DeskOSD-Lite
+# Launch directly
 dotnet run --project src/DeskOSD.Lite.App/DeskOSD.Lite.App.csproj -c Release
-```
 
-### Publish Single-File Executable
-
-```powershell
-dotnet publish src/DeskOSD.Lite.App/DeskOSD.Lite.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+# Build the Windows Setup installer (requires Inno Setup 6)
+.\installer\build-setup.ps1 -Version 1.0.0
 ```
 
 ## Architecture
@@ -70,11 +75,14 @@ DeskOSD-Lite/
 ├── DeskOSD.Lite.sln
 ├── assets/
 │   └── deskosd-lite-icon.png
+├── installer/
+│   ├── DeskOSD-Lite.iss           # Inno Setup 6 Windows installer script
+│   └── build-setup.ps1            # Local publish + Setup builder script
 ├── src/
-│   ├── DeskOSD.Lite.Core/       # Win32 dxva2/QueryDisplayConfig P/Invoke, serialized I2C queue, settings & startup
-│   └── DeskOSD.Lite.App/        # .NET 9 WPF Fluent flyout, universal taskbar anchor calculator & widget window
+│   ├── DeskOSD.Lite.Core/         # Win32 dxva2/QueryDisplayConfig P/Invoke, serialized I2C queue, settings & startup
+│   └── DeskOSD.Lite.App/          # .NET 9 WPF Fluent flyout, universal taskbar anchor calculator & widget window
 └── tests/
-    └── DeskOSD.Lite.Tests/      # xUnit tests for DDC/CI queue/service, 4-edge geometry, ViewModel & toggle guard
+    └── DeskOSD.Lite.Tests/        # xUnit tests for DDC/CI queue/service, 4-edge geometry, ViewModel & toggle guard
 ```
 
 Settings are stored locally at `%LocalAppData%\DeskOSD-Lite\settings.json`.

@@ -6,4 +6,6 @@ obj/
 TestResults/
 .superpowers/
 publish/
+publish-setup/
+dist/
 *_wpftmp.csproj

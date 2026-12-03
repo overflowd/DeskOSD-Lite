@@ -41,7 +41,21 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         "NotifyIconOverflowWindow",
         "TopLevelWindowForOverflowXamlIsland",
         "Xaml_WindowedPopupClass",
-        "tooltips_class32"
+        "tooltips_class32",
+        "TrayNotifyWnd",
+        "ReBarWindow32",
+        "MSTaskSwWClass",
+        "MSTaskListWClass",
+        "Start",
+        "TrayButton",
+        "TrayShowDesktopButtonWClass",
+        "TrayClockWClass",
+        "SysPager",
+        "ToolbarWindow32",
+        "Button",
+        "Windows.UI.Composition.DesktopWindowContentBridge",
+        "DesktopWindowXamlSource",
+        "Windows.UI.Input.InputSite.WindowClass"
     };
 
     public static bool IsFullscreenExemptClass(string className) =>
@@ -87,7 +101,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
 
         var isFullscreen = IsFullscreenOnPrimaryMonitor(monitorBounds);
         var siblings = isVisible && !isFullscreen
-            ? DetectSiblingWidgets(taskbarRect, trayNotifyRect, edge, ownWidgetHwnd, ownFlyoutHwnd)
+            ? DetectSiblingWidgets(trayHwnd, taskbarRect, trayNotifyRect, edge, ownWidgetHwnd, ownFlyoutHwnd)
             : [];
 
         return new TaskbarLayoutSnapshot(
@@ -331,6 +345,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
     }
 
     private static List<PixelRect> DetectSiblingWidgets(
+        IntPtr trayHwnd,
         PixelRect taskbarRect,
         PixelRect trayNotifyRect,
         TaskbarEdge edge,
@@ -348,70 +363,86 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         var taskbarThickness = isHorizontal ? taskbarRect.Height : taskbarRect.Width;
         var taskbarLength = isHorizontal ? taskbarRect.Width : taskbarRect.Height;
         var maxWidgetLength = (int)(taskbarLength * 0.45);
+        var seen = new HashSet<IntPtr>();
 
-        EnumWindows((hwnd, _) =>
+        void InspectCandidate(IntPtr hwnd)
         {
-            if (hwnd == ownWidgetHwnd || hwnd == ownFlyoutHwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+            if (!seen.Add(hwnd) || hwnd == ownWidgetHwnd || hwnd == ownFlyoutHwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd))
             {
-                return true;
+                return;
             }
 
             GetWindowThreadProcessId(hwnd, out var pid);
             if (pid == ownPid)
             {
-                return true;
+                return;
             }
 
             if (IsWindowCloaked(hwnd))
             {
-                return true;
+                return;
             }
 
             var className = GetWindowClassName(hwnd);
             if (IgnoredSiblingWindowClasses.Contains(className))
             {
-                return true;
+                return;
             }
 
             if (!GetWindowRect(hwnd, out var rawRect))
             {
-                return true;
+                return;
             }
 
             var rect = ToPixelRect(rawRect);
             if (rect.IsEmpty || !rect.IntersectsWith(taskbarRect))
             {
-                return true;
+                return;
             }
 
             if (isHorizontal)
             {
-                if (rect.Height > taskbarThickness + 12 || rect.Width <= 8 || rect.Width > maxWidgetLength)
+                if (rect.Height > taskbarThickness + 16 || rect.Width <= 8 || rect.Width > maxWidgetLength)
                 {
-                    return true;
+                    return;
                 }
 
-                if (!trayNotifyRect.IsEmpty && rect.Right > trayNotifyRect.Left + 8)
+                // Candidate must begin to the left of TrayNotifyWnd (allows slight shadow/padding overlap on right)
+                if (!trayNotifyRect.IsEmpty && rect.Left >= trayNotifyRect.Left)
                 {
-                    return true;
+                    return;
                 }
             }
             else
             {
-                if (rect.Width > taskbarThickness + 12 || rect.Height <= 8 || rect.Height > maxWidgetLength)
+                if (rect.Width > taskbarThickness + 16 || rect.Height <= 8 || rect.Height > maxWidgetLength)
                 {
-                    return true;
+                    return;
                 }
 
-                if (!trayNotifyRect.IsEmpty && rect.Bottom > trayNotifyRect.Top + 8)
+                if (!trayNotifyRect.IsEmpty && rect.Top >= trayNotifyRect.Top)
                 {
-                    return true;
+                    return;
                 }
             }
 
             siblings.Add(rect);
+        }
+
+        EnumWindows((hwnd, _) =>
+        {
+            InspectCandidate(hwnd);
             return true;
         }, IntPtr.Zero);
+
+        if (trayHwnd != IntPtr.Zero)
+        {
+            EnumChildWindows(trayHwnd, (hwnd, _) =>
+            {
+                InspectCandidate(hwnd);
+                return true;
+            }, IntPtr.Zero);
+        }
 
         return siblings;
     }
@@ -498,6 +529,10 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
