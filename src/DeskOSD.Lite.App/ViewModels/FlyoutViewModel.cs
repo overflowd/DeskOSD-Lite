@@ -35,6 +35,10 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
     private bool _suppressWrite;
     private bool _hasPendingBrightnessWrite;
     private bool _hasPendingContrastWrite;
+    private string? _pendingBrightnessMonitorId;
+    private ushort _pendingBrightnessValue;
+    private string? _pendingContrastMonitorId;
+    private ushort _pendingContrastValue;
     private long _brightnessSequence;
     private long _contrastSequence;
     private CancellationTokenSource? _brightnessDebounceCts;
@@ -64,6 +68,7 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
         get => _selectedMonitor;
         set
         {
+            var previous = _selectedMonitor;
             if (!SetProperty(ref _selectedMonitor, value))
             {
                 return;
@@ -73,6 +78,11 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
 
             if (!_suppressSelectionLoad && value is not null)
             {
+                if (previous is not null && !string.Equals(previous.Id, value.Id, StringComparison.Ordinal))
+                {
+                    DispatchPendingWritesNow();
+                }
+
                 PersistSelectedMonitor(value.Id);
                 _ = LoadMonitorValuesAsync(value.Id);
             }
@@ -234,31 +244,33 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var tasks = new List<Task>(2);
+        DispatchPendingWritesNow();
+        await Task.WhenAll(_pendingBrightnessTask, _pendingContrastTask);
+    }
 
+    private void DispatchPendingWritesNow()
+    {
         CancelDebounce(ref _brightnessDebounceCts);
-        if (_hasPendingBrightnessWrite && _selectedMonitor is not null && _isBrightnessAvailable)
+        if (_hasPendingBrightnessWrite && _pendingBrightnessMonitorId is not null)
         {
-            var monitorId = _selectedMonitor.Id;
-            var target = _brightness;
+            var monitorId = _pendingBrightnessMonitorId;
+            var target = _pendingBrightnessValue;
             var seq = Interlocked.Increment(ref _brightnessSequence);
             _hasPendingBrightnessWrite = false;
+            _pendingBrightnessMonitorId = null;
             _pendingBrightnessTask = WriteBrightnessCoreAsync(monitorId, target, seq);
         }
-        tasks.Add(_pendingBrightnessTask);
 
         CancelDebounce(ref _contrastDebounceCts);
-        if (_hasPendingContrastWrite && _selectedMonitor is not null && _isContrastAvailable)
+        if (_hasPendingContrastWrite && _pendingContrastMonitorId is not null)
         {
-            var monitorId = _selectedMonitor.Id;
-            var target = _contrast;
+            var monitorId = _pendingContrastMonitorId;
+            var target = _pendingContrastValue;
             var seq = Interlocked.Increment(ref _contrastSequence);
             _hasPendingContrastWrite = false;
+            _pendingContrastMonitorId = null;
             _pendingContrastTask = WriteContrastCoreAsync(monitorId, target, seq);
         }
-        tasks.Add(_pendingContrastTask);
-
-        await Task.WhenAll(tasks);
     }
 
     private async Task RefreshAllAsync()
@@ -352,7 +364,7 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
             return;
         }
 
-        CancelPendingWrites();
+        DispatchPendingWritesNow();
         var ct = ResetLoadCancellation();
         IsLoading = true;
         StatusMessage = string.Empty;
@@ -432,6 +444,8 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
     private void ScheduleBrightnessWrite(string monitorId, ushort value)
     {
         _hasPendingBrightnessWrite = true;
+        _pendingBrightnessMonitorId = monitorId;
+        _pendingBrightnessValue = value;
         var seq = Interlocked.Increment(ref _brightnessSequence);
         CancelDebounce(ref _brightnessDebounceCts);
 
@@ -460,6 +474,7 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
         }
 
         _hasPendingBrightnessWrite = false;
+        _pendingBrightnessMonitorId = null;
         await WriteBrightnessCoreAsync(monitorId, value, seq);
     }
 
@@ -468,7 +483,9 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
         try
         {
             var ok = await _monitorService.SetBrightnessAsync(monitorId, value, coalesce: true);
-            if (_disposed || seq != Interlocked.Read(ref _brightnessSequence))
+            if (_disposed
+                || seq != Interlocked.Read(ref _brightnessSequence)
+                || !string.Equals(_selectedMonitor?.Id, monitorId, StringComparison.Ordinal))
             {
                 return;
             }
@@ -490,7 +507,9 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            if (_disposed || seq != Interlocked.Read(ref _brightnessSequence))
+            if (_disposed
+                || seq != Interlocked.Read(ref _brightnessSequence)
+                || !string.Equals(_selectedMonitor?.Id, monitorId, StringComparison.Ordinal))
             {
                 return;
             }
@@ -503,6 +522,8 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
     private void ScheduleContrastWrite(string monitorId, ushort value)
     {
         _hasPendingContrastWrite = true;
+        _pendingContrastMonitorId = monitorId;
+        _pendingContrastValue = value;
         var seq = Interlocked.Increment(ref _contrastSequence);
         CancelDebounce(ref _contrastDebounceCts);
 
@@ -531,6 +552,7 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
         }
 
         _hasPendingContrastWrite = false;
+        _pendingContrastMonitorId = null;
         await WriteContrastCoreAsync(monitorId, value, seq);
     }
 
@@ -539,7 +561,9 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
         try
         {
             var ok = await _monitorService.SetContrastAsync(monitorId, value, coalesce: true);
-            if (_disposed || seq != Interlocked.Read(ref _contrastSequence))
+            if (_disposed
+                || seq != Interlocked.Read(ref _contrastSequence)
+                || !string.Equals(_selectedMonitor?.Id, monitorId, StringComparison.Ordinal))
             {
                 return;
             }
@@ -561,7 +585,9 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            if (_disposed || seq != Interlocked.Read(ref _contrastSequence))
+            if (_disposed
+                || seq != Interlocked.Read(ref _contrastSequence)
+                || !string.Equals(_selectedMonitor?.Id, monitorId, StringComparison.Ordinal))
             {
                 return;
             }
@@ -624,6 +650,8 @@ public sealed class FlyoutViewModel : ObservableObject, IDisposable
     {
         _hasPendingBrightnessWrite = false;
         _hasPendingContrastWrite = false;
+        _pendingBrightnessMonitorId = null;
+        _pendingContrastMonitorId = null;
         Interlocked.Increment(ref _brightnessSequence);
         Interlocked.Increment(ref _contrastSequence);
         CancelDebounce(ref _brightnessDebounceCts);

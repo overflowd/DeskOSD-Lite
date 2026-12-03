@@ -6,9 +6,11 @@ namespace DeskOSD.Lite.App.Services;
 
 public sealed class SingleInstanceService : IDisposable
 {
-    private const string MutexName = @"Local\DeskOSD_Lite_SingleInstance_Mutex_v1";
-    private const string PipeName = "DeskOSD_Lite_SingleInstance_Pipe_v1";
+    private const string DefaultMutexName = @"Local\DeskOSD_Lite_SingleInstance_Mutex_v1";
+    private const string DefaultPipeName = "DeskOSD_Lite_SingleInstance_Pipe_v1";
 
+    private readonly string _mutexName;
+    private readonly string _pipeName;
     private Mutex? _mutex;
     private CancellationTokenSource? _listenerCts;
     private bool _ownsMutex;
@@ -16,11 +18,32 @@ public sealed class SingleInstanceService : IDisposable
 
     public event EventHandler? ActivationRequested;
 
+    public SingleInstanceService()
+        : this(DefaultMutexName, DefaultPipeName)
+    {
+    }
+
+    public SingleInstanceService(string mutexName, string pipeName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(mutexName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
+        _mutexName = mutexName;
+        _pipeName = pipeName;
+    }
+
     public bool TryAcquirePrimaryInstance()
     {
-        _mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
-        _ownsMutex = createdNew;
-        if (!createdNew)
+        _mutex = new Mutex(initiallyOwned: false, _mutexName);
+        try
+        {
+            _ownsMutex = _mutex.WaitOne(0, exitContext: false);
+        }
+        catch (AbandonedMutexException)
+        {
+            _ownsMutex = true;
+        }
+
+        if (!_ownsMutex)
         {
             return false;
         }
@@ -34,7 +57,7 @@ public sealed class SingleInstanceService : IDisposable
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+            using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.Out);
             client.Connect(timeout: 1000);
             var payload = Encoding.UTF8.GetBytes("TOGGLE");
             client.Write(payload, 0, payload.Length);
@@ -53,7 +76,7 @@ public sealed class SingleInstanceService : IDisposable
             try
             {
                 await using var server = new NamedPipeServerStream(
-                    PipeName,
+                    _pipeName,
                     PipeDirection.In,
                     maxNumberOfServerInstances: 1,
                     PipeTransmissionMode.Byte,

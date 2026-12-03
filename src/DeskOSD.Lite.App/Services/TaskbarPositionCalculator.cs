@@ -261,6 +261,16 @@ public static class TaskbarPositionCalculator
     private static DipRect ToDipRect(PixelRect rect, double scale) =>
         new(rect.Left / scale, rect.Top / scale, rect.Width / scale, rect.Height / scale);
 
+    public static PixelRect ToPhysicalPixelRect(DipRect rect, double dpiScale)
+    {
+        var scale = dpiScale > 0.1 ? dpiScale : 1.0;
+        var left = (int)Math.Round(rect.Left * scale);
+        var top = (int)Math.Round(rect.Top * scale);
+        var width = Math.Max(1, (int)Math.Round(rect.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(rect.Height * scale));
+        return new PixelRect(left, top, left + width, top + height);
+    }
+
     private static PixelRect ToPixelRect(double leftDip, double topDip, double widthDip, double heightDip, double scale) =>
         new(
             (int)Math.Floor(leftDip * scale),

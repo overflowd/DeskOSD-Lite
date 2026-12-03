@@ -182,6 +182,27 @@ public sealed class FlyoutViewModelTests
         Assert.Empty(service.Writes);
     }
 
+    [Fact]
+    public async Task SwitchingMonitor_FlushesPendingWritesForPreviousMonitor()
+    {
+        var m1 = new MonitorInfo("DISPLAY1#0", "Monitor 1", "M1", @"\\.\DISPLAY1", true);
+        var m2 = new MonitorInfo("DISPLAY2#0", "Monitor 2", "M2", @"\\.\DISPLAY2", false);
+        var service = new FakeLiteMonitorService(m1, m2);
+        service.SetState(m1.Id, new MonitorBrightnessContrast(m1, new VcpValueState(true, 50, 100), new VcpValueState(true, 50, 100), true));
+        service.SetState(m2.Id, new MonitorBrightnessContrast(m2, new VcpValueState(true, 80, 100), new VcpValueState(true, 60, 100), true));
+
+        using var vm = new FlyoutViewModel(service, new InMemorySettingsStore(), TimeSpan.FromMilliseconds(500));
+        await vm.InitializeAsync();
+
+        vm.Brightness = 33;
+        vm.SelectedMonitor = m2;
+
+        await vm.FlushPendingWritesAsync();
+
+        Assert.Contains((m1.Id, (byte)0x10, (ushort)33), service.Writes);
+        Assert.DoesNotContain((m2.Id, (byte)0x10, (ushort)33), service.Writes);
+    }
+
     private sealed class FakeLiteMonitorService(params MonitorInfo[] monitors) : ILiteMonitorService
     {
         private readonly Dictionary<string, MonitorBrightnessContrast> _states = new();

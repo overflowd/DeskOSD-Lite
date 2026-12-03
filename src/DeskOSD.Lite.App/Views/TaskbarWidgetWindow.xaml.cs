@@ -132,32 +132,32 @@ public partial class TaskbarWidgetWindow : Window
 
         CurrentWidgetDipRect = anchor.WidgetRect;
 
-        if (Math.Abs(Width - anchor.WidgetRect.Width) > 0.5)
-        {
-            Width = anchor.WidgetRect.Width;
-        }
-
-        if (Math.Abs(Height - anchor.WidgetRect.Height) > 0.5)
-        {
-            Height = anchor.WidgetRect.Height;
-        }
-
-        if (Math.Abs(Left - anchor.WidgetRect.Left) > 0.5)
-        {
-            Left = anchor.WidgetRect.Left;
-        }
-
-        if (Math.Abs(Top - anchor.WidgetRect.Top) > 0.5)
-        {
-            Top = anchor.WidgetRect.Top;
-        }
-
         if (!IsVisible)
         {
             Show();
         }
 
-        _anchorService.EnsureTopmostNoActivate(Handle);
+        if (Handle != IntPtr.Zero)
+        {
+            var physicalBounds = TaskbarPositionCalculator.ToPhysicalPixelRect(anchor.WidgetRect, snapshot.DpiScale);
+            var currentBounds = _anchorService.GetWindowPixelRect(Handle);
+            var overlayPopupOpen = _isFlyoutOpen || IconSurface.ContextMenu?.IsOpen == true;
+            var promoteTopmost = Win32TaskbarAnchorService.ShouldPromoteZOrder(
+                overlayPopupOpen,
+                _anchorService.IsWindowAboveTaskbar(Handle));
+
+            if (currentBounds != physicalBounds || promoteTopmost)
+            {
+                _anchorService.SetWindowPhysicalBoundsNoActivate(Handle, physicalBounds, promoteTopmost);
+            }
+        }
+        else
+        {
+            Width = anchor.WidgetRect.Width;
+            Height = anchor.WidgetRect.Height;
+            Left = anchor.WidgetRect.Left;
+            Top = anchor.WidgetRect.Top;
+        }
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)

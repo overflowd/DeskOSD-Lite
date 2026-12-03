@@ -11,16 +11,26 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
     private const int WsExNoActivate = 0x08000000;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint MonitorDefaultToPrimary = 1;
     private const uint AbmGetTaskbarPos = 0x00000005;
+    private const uint GwHwndPrev = 3;
     private const int DwmwaCloaked = 14;
     private const int QunsRunningD3dFullScreen = 3;
     private const int MinVisibleTaskbarThicknessPx = 12;
 
     private static readonly IntPtr HwndTopMost = new(-1);
 
-    private static readonly HashSet<string> IgnoredWindowClasses = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> FullscreenExemptClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Progman",
+        "WorkerW"
+    };
+
+    private static readonly HashSet<string> IgnoredSiblingWindowClasses = new(StringComparer.OrdinalIgnoreCase)
     {
         "Shell_TrayWnd",
         "Shell_SecondaryTrayWnd",
@@ -33,6 +43,12 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         "Xaml_WindowedPopupClass",
         "tooltips_class32"
     };
+
+    public static bool IsFullscreenExemptClass(string className) =>
+        !string.IsNullOrWhiteSpace(className) && FullscreenExemptClasses.Contains(className);
+
+    public static bool ShouldPromoteZOrder(bool isOverlayPopupOpen, bool isAboveTaskbar) =>
+        !isOverlayPopupOpen && !isAboveTaskbar;
 
     public TaskbarLayoutSnapshot CaptureSnapshot(IntPtr ownWidgetHwnd, IntPtr ownFlyoutHwnd, double fallbackDpiScale)
     {
@@ -102,6 +118,33 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         }
     }
 
+    public bool IsWindowAboveTaskbar(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var trayHwnd = FindWindow("Shell_TrayWnd", null);
+        if (trayHwnd == IntPtr.Zero)
+        {
+            return true;
+        }
+
+        var cursor = GetWindow(trayHwnd, GwHwndPrev);
+        for (var steps = 0; steps < 64 && cursor != IntPtr.Zero; steps++)
+        {
+            if (cursor == hwnd)
+            {
+                return true;
+            }
+
+            cursor = GetWindow(cursor, GwHwndPrev);
+        }
+
+        return false;
+    }
+
     public void EnsureTopmostNoActivate(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero)
@@ -110,6 +153,27 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         }
 
         SetWindowPos(hwnd, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+    }
+
+    public void SetWindowPhysicalBoundsNoActivate(IntPtr hwnd, PixelRect bounds, bool promoteTopmost)
+    {
+        if (hwnd == IntPtr.Zero || bounds.IsEmpty)
+        {
+            return;
+        }
+
+        var flags = SwpNoActivate | (promoteTopmost ? 0u : SwpNoZOrder);
+        SetWindowPos(hwnd, HwndTopMost, bounds.Left, bounds.Top, bounds.Width, bounds.Height, flags);
+    }
+
+    public void SetWindowPhysicalPositionNoActivate(IntPtr hwnd, int xPx, int yPx)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        SetWindowPos(hwnd, IntPtr.Zero, xPx, yPx, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
     }
 
     public void ApplyNoActivateToolWindowStyle(IntPtr hwnd)
@@ -250,7 +314,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         }
 
         var className = GetWindowClassName(fgHwnd);
-        if (IgnoredWindowClasses.Contains(className))
+        if (IsFullscreenExemptClass(className))
         {
             return false;
         }
@@ -304,7 +368,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
             }
 
             var className = GetWindowClassName(hwnd);
-            if (IgnoredWindowClasses.Contains(className))
+            if (IgnoredSiblingWindowClasses.Contains(className))
             {
                 return true;
             }
@@ -415,6 +479,9 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string? lpszClass, string? lpszWindow);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

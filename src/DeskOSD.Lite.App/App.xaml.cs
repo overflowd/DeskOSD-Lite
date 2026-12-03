@@ -47,7 +47,7 @@ public partial class App : System.Windows.Application
             startupService,
             () => _flyoutWindow?.Handle ?? IntPtr.Zero);
 
-        _flyoutWindow = new FlyoutWindow(_flyoutViewModel, ComputeFlyoutCardRect);
+        _flyoutWindow = new FlyoutWindow(_flyoutViewModel, _anchorService, ComputeFlyoutAnchorTarget);
 
         _singleInstance.ActivationRequested += OnActivationRequested;
         _widgetWindow.ToggleFlyoutRequested += OnToggleFlyoutRequested;
@@ -63,7 +63,7 @@ public partial class App : System.Windows.Application
         _ = _flyoutViewModel.InitializeAsync();
     }
 
-    private DipRect? ComputeFlyoutCardRect()
+    private (DipRect CardRect, double DpiScale)? ComputeFlyoutAnchorTarget()
     {
         if (_widgetWindow is null || _flyoutWindow is null)
         {
@@ -79,11 +79,12 @@ public partial class App : System.Windows.Application
 
         var cardWidth = _flyoutWindow.MeasuredCardWidth;
         var cardHeight = _flyoutWindow.MeasuredCardHeight;
-        return TaskbarPositionCalculator.CalculateFlyoutPosition(
+        var rect = TaskbarPositionCalculator.CalculateFlyoutPosition(
             snapshot,
             _widgetWindow.CurrentWidgetDipRect,
             cardWidth,
             cardHeight);
+        return (rect, snapshot.DpiScale);
     }
 
     private void OnActivationRequested(object? sender, EventArgs e)
@@ -201,8 +202,20 @@ public partial class App : System.Windows.Application
             _singleInstance = null;
         }
 
-        _flyoutViewModel?.Dispose();
-        _flyoutViewModel = null;
+        if (_flyoutViewModel is not null)
+        {
+            try
+            {
+                _flyoutViewModel.FlushPendingWritesAsync().Wait(TimeSpan.FromMilliseconds(500));
+            }
+            catch
+            {
+                // Best-effort flush before shutdown
+            }
+
+            _flyoutViewModel.Dispose();
+            _flyoutViewModel = null;
+        }
 
         if (_monitorService is not null)
         {

@@ -15,17 +15,22 @@ public partial class FlyoutWindow : Window
     private const double CardWidthDip = 312.0;
 
     private readonly FlyoutViewModel _viewModel;
-    private readonly Func<DipRect?> _computeAnchorCardRect;
+    private readonly ITaskbarAnchorService _anchorService;
+    private readonly Func<(DipRect CardRect, double DpiScale)?> _computeAnchorTarget;
     private bool _isHiding;
 
     public event EventHandler? Dismissed;
 
     public IntPtr Handle { get; private set; }
 
-    public FlyoutWindow(FlyoutViewModel viewModel, Func<DipRect?> computeAnchorCardRect)
+    public FlyoutWindow(
+        FlyoutViewModel viewModel,
+        ITaskbarAnchorService anchorService,
+        Func<(DipRect CardRect, double DpiScale)?> computeAnchorTarget)
     {
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
-        _computeAnchorCardRect = computeAnchorCardRect ?? throw new ArgumentNullException(nameof(computeAnchorCardRect));
+        _anchorService = anchorService ?? throw new ArgumentNullException(nameof(anchorService));
+        _computeAnchorTarget = computeAnchorTarget ?? throw new ArgumentNullException(nameof(computeAnchorTarget));
 
         InitializeComponent();
         DataContext = _viewModel;
@@ -84,14 +89,28 @@ public partial class FlyoutWindow : Window
 
     private void ApplyAnchoredPosition()
     {
-        var rect = _computeAnchorCardRect();
-        if (rect is null)
+        var target = _computeAnchorTarget();
+        if (target is null)
         {
             return;
         }
 
-        Left = rect.Value.Left - CardShadowPaddingDip;
-        Top = rect.Value.Top - CardShadowPaddingDip;
+        var (cardRect, dpiScale) = target.Value;
+        var targetDipLeft = cardRect.Left - CardShadowPaddingDip;
+        var targetDipTop = cardRect.Top - CardShadowPaddingDip;
+
+        if (Handle != IntPtr.Zero)
+        {
+            var scale = dpiScale > 0.1 ? dpiScale : 1.0;
+            var xPx = (int)Math.Round(targetDipLeft * scale);
+            var yPx = (int)Math.Round(targetDipTop * scale);
+            _anchorService.SetWindowPhysicalPositionNoActivate(Handle, xPx, yPx);
+        }
+        else
+        {
+            Left = targetDipLeft;
+            Top = targetDipTop;
+        }
     }
 
     private void CardBorder_SizeChanged(object sender, SizeChangedEventArgs e)
