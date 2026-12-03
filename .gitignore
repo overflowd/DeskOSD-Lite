@@ -9,3 +9,4 @@ publish/
 publish-setup/
 dist/
 *_wpftmp.csproj
+docs/
