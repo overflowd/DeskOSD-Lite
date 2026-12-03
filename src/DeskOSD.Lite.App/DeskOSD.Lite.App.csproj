@@ -9,10 +9,15 @@
     <AssemblyName>DeskOSD-Lite</AssemblyName>
     <RootNamespace>DeskOSD.Lite.App</RootNamespace>
     <LangVersion>latest</LangVersion>
+    <ApplicationIcon>Assets\deskosd-lite.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\deskosd-lite.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\DeskOSD.Lite.Core\DeskOSD.Lite.Core.csproj" />
