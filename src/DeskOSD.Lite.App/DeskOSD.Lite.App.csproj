@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <AssemblyName>DeskOSD-Lite</AssemblyName>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <RootNamespace>DeskOSD.Lite.App</RootNamespace>
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>Assets\deskosd-lite.ico</ApplicationIcon>
