@@ -135,10 +135,12 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         try
         {
             var result = await _updateService.CheckForUpdatesAsync(_currentVersion, cts.Token);
-            if (cts.IsCancellationRequested || _disposed)
+            if (_disposed)
             {
                 return;
             }
+
+            cts.Token.ThrowIfCancellationRequested();
 
             _latestResult = result;
             if (!result.IsUpdateAvailable)
@@ -159,7 +161,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
 
             ApplyUpdateAvailableState(result);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             if (!_disposed)
             {
@@ -197,10 +199,11 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         Message = "Downloading installer from GitHub...";
         State = UpdateState.Downloading;
 
+        var token = cts.Token;
         var syncContext = SynchronizationContext.Current;
         var progress = new ContextAwareProgress<double>(ratio =>
         {
-            if (cts.IsCancellationRequested || _disposed)
+            if (token.IsCancellationRequested || _disposed || State != UpdateState.Downloading)
             {
                 return;
             }
@@ -212,11 +215,13 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
 
         try
         {
-            var installerPath = await _updateService.DownloadInstallerAsync(asset, progress, cts.Token);
-            if (cts.IsCancellationRequested || _disposed)
+            var installerPath = await _updateService.DownloadInstallerAsync(asset, progress, token);
+            if (_disposed)
             {
                 return;
             }
+
+            token.ThrowIfCancellationRequested();
 
             DownloadProgress = 100;
             Title = "Installing update";
@@ -225,7 +230,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
 
             _launchInstallerAndExit(installerPath);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             if (!_disposed)
             {

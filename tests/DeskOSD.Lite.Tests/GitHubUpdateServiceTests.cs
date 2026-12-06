@@ -269,6 +269,64 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
+    [Fact]
+    public async Task DownloadInstallerAsync_FollowsTrustedGitHubRedirect_AndRejectsUntrustedRedirectBeforeRequesting()
+    {
+        var payload = Encoding.UTF8.GetBytes("redirected installer");
+        var requestedUrls = new List<string>();
+
+        using var handler = new StubHttpMessageHandler(req =>
+        {
+            var url = req.RequestUri!.ToString();
+            requestedUrls.Add(url);
+
+            if (url == "https://github.com/overflowd/DeskOSD-Lite/releases/download/v1.1.0/DeskOSD-Lite-1.1.0-Setup.exe")
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri("https://objects.githubusercontent.com/assets/DeskOSD-Lite-1.1.0-Setup.exe");
+                return redirect;
+            }
+
+            if (url == "https://objects.githubusercontent.com/assets/DeskOSD-Lite-1.1.0-Setup.exe")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(payload)
+                };
+            }
+
+            if (url == "https://github.com/overflowd/DeskOSD-Lite/releases/download/v1.1.0/evil-redirect-Setup.exe")
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri("https://evil.example.com/DeskOSD-Lite-1.1.0-Setup.exe");
+                return redirect;
+            }
+
+            throw new InvalidOperationException($"Unexpected request to {url}");
+        });
+
+        using var http = new HttpClient(handler);
+        using var service = new GitHubUpdateService(http, ownsHttpClient: false, downloadDirectory: _tempDir);
+
+        var trustedAsset = new ReleaseAssetInfo(
+            "DeskOSD-Lite-1.1.0-Setup.exe",
+            "https://github.com/overflowd/DeskOSD-Lite/releases/download/v1.1.0/DeskOSD-Lite-1.1.0-Setup.exe",
+            payload.Length,
+            null);
+
+        var downloadedPath = await service.DownloadInstallerAsync(trustedAsset);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(downloadedPath));
+
+        var untrustedRedirectAsset = new ReleaseAssetInfo(
+            "DeskOSD-Lite-1.1.0-Setup.exe",
+            "https://github.com/overflowd/DeskOSD-Lite/releases/download/v1.1.0/evil-redirect-Setup.exe",
+            payload.Length,
+            null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DownloadInstallerAsync(untrustedRedirectAsset));
+        Assert.DoesNotContain(requestedUrls, u => u.Contains("evil.example.com", StringComparison.OrdinalIgnoreCase));
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

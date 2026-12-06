@@ -51,4 +51,14 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\DeskOSD-Lite.exe"; Description: "Launch DeskOSD-Lite"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\DeskOSD-Lite.exe"; Flags: nowait skipifnotsilent
+
+[Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+begin
+  if (CurStep = ssPostInstall) and WizardSilent then
+  begin
+    ExecAsOriginalUser(ExpandConstant('{app}\DeskOSD-Lite.exe'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  end;
+end;

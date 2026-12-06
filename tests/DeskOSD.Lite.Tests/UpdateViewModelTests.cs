@@ -217,6 +217,136 @@ public sealed class UpdateViewModelTests
         Assert.Null(launchedPath);
     }
 
+    [Fact]
+    public async Task StartDownloadAndInstallAsync_StaleProgressCallbackDoesNotOverwriteErrorMessage()
+    {
+        IProgress<double>? capturedProgress = null;
+        var asset = new ReleaseAssetInfo(
+            "DeskOSD-Lite-1.1.0-Setup.exe",
+            "https://github.com/overflowd/DeskOSD-Lite/releases/download/v1.1.0/DeskOSD-Lite-1.1.0-Setup.exe",
+            1024,
+            null);
+        var service = new FakeUpdateService
+        {
+            CheckResult = new UpdateCheckResult(
+                IsUpdateAvailable: true,
+                CurrentVersion: new Version(1, 0, 0, 0),
+                LatestVersion: new Version(1, 1, 0, 0),
+                TagName: "v1.1.0",
+                ReleaseNotes: string.Empty,
+                ReleaseUrl: "https://github.com/overflowd/DeskOSD-Lite/releases/tag/v1.1.0",
+                InstallerAsset: asset),
+            DownloadHandler = (_, progress, _) =>
+            {
+                capturedProgress = progress;
+                throw new InvalidDataException("SHA-256 mismatch");
+            }
+        };
+
+        using var vm = new UpdateViewModel(service, new Version(1, 0, 0), _ => { });
+        await vm.CheckForUpdatesAsync();
+        await vm.StartDownloadAndInstallAsync();
+
+        // Simulate a stale progress callback arriving on the UI thread after transition to Error
+        Assert.NotNull(capturedProgress);
+        capturedProgress!.Report(0.42);
+
+        Assert.Equal(UpdateState.Error, vm.State);
+        Assert.Contains("SHA-256 mismatch", vm.Message);
+        Assert.DoesNotContain("42%", vm.Message);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_TransitionsToError_WhenRequestTimesOut()
+    {
+        var service = new FakeUpdateService
+        {
+            CheckException = new TaskCanceledException("The request timed out.")
+        };
+
+        var closeRequested = false;
+        using var vm = new UpdateViewModel(service, new Version(1, 0, 0), _ => { });
+        vm.RequestClose += (_, _) => closeRequested = true;
+
+        await vm.CheckForUpdatesAsync();
+
+        Assert.Equal(UpdateState.Error, vm.State);
+        Assert.True(vm.ShowRetryButton);
+        Assert.False(closeRequested);
+    }
+
+    [Fact]
+    public async Task StartDownloadAndInstallAsync_TransitionsToError_WhenDownloadTimesOut()
+    {
+        var asset = new ReleaseAssetInfo(
+            "DeskOSD-Lite-1.1.0-Setup.exe",
+            "https://github.com/overflowd/DeskOSD-Lite/releases/download/v1.1.0/DeskOSD-Lite-1.1.0-Setup.exe",
+            1024,
+            null);
+        var service = new FakeUpdateService
+        {
+            CheckResult = new UpdateCheckResult(
+                IsUpdateAvailable: true,
+                CurrentVersion: new Version(1, 0, 0, 0),
+                LatestVersion: new Version(1, 1, 0, 0),
+                TagName: "v1.1.0",
+                ReleaseNotes: string.Empty,
+                ReleaseUrl: "https://github.com/overflowd/DeskOSD-Lite/releases/tag/v1.1.0",
+                InstallerAsset: asset),
+            DownloadHandler = (_, _, _) => throw new TaskCanceledException("Download timed out.")
+        };
+
+        using var vm = new UpdateViewModel(service, new Version(1, 0, 0), _ => { });
+        await vm.CheckForUpdatesAsync();
+
+        await vm.StartDownloadAndInstallAsync();
+
+        Assert.Equal(UpdateState.Error, vm.State);
+        Assert.True(vm.ShowRetryButton);
+    }
+
+    [Fact]
+    public async Task CancelActiveOperation_RecoversWhenUnderlyingTaskCompletesNormallyAfterCancel()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asset = new ReleaseAssetInfo(
+            "DeskOSD-Lite-1.1.0-Setup.exe",
+            "https://github.com/overflowd/DeskOSD-Lite/releases/download/v1.1.0/DeskOSD-Lite-1.1.0-Setup.exe",
+            1024,
+            null);
+        var service = new FakeUpdateService
+        {
+            CheckResult = new UpdateCheckResult(
+                IsUpdateAvailable: true,
+                CurrentVersion: new Version(1, 0, 0, 0),
+                LatestVersion: new Version(1, 1, 0, 0),
+                TagName: "v1.1.0",
+                ReleaseNotes: string.Empty,
+                ReleaseUrl: "https://github.com/overflowd/DeskOSD-Lite/releases/tag/v1.1.0",
+                InstallerAsset: asset),
+            DownloadHandler = async (_, _, _) =>
+            {
+                started.TrySetResult();
+                await release.Task;
+                return @"C:\temp\DeskOSD-Lite-1.1.0-Setup.exe";
+            }
+        };
+
+        string? launchedPath = null;
+        using var vm = new UpdateViewModel(service, new Version(1, 0, 0), path => launchedPath = path);
+        await vm.CheckForUpdatesAsync();
+
+        var downloadTask = vm.StartDownloadAndInstallAsync();
+        await started.Task;
+        vm.CancelActiveOperation();
+        release.TrySetResult();
+        await downloadTask;
+
+        Assert.Equal(UpdateState.UpdateAvailable, vm.State);
+        Assert.Null(launchedPath);
+    }
+
     private sealed class FakeUpdateService : IUpdateService
     {
         public UpdateCheckResult? CheckResult { get; set; }

@@ -12,6 +12,8 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
 {
     public const string DefaultRepositoryOwner = "overflowd";
     public const string DefaultRepositoryName = "DeskOSD-Lite";
+    private const int MaxRedirects = 5;
+    private static readonly TimeSpan MetadataCheckTimeout = TimeSpan.FromSeconds(25);
 
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
@@ -56,23 +58,30 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         request.Headers.TryAddWithoutValidation("User-Agent", $"DeskOSD-Lite/{AppVersionHelper.FormatDisplay(normalizedCurrent)}");
         request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
 
+        using var checkTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        checkTimeoutCts.CancelAfter(MetadataCheckTimeout);
+
         HttpResponseMessage response;
         try
         {
-            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, checkTimeoutCts.Token)
                 .ConfigureAwait(false);
         }
         catch (HttpRequestException ex)
         {
             throw new InvalidOperationException($"Unable to reach GitHub: {ex.Message}", ex);
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("GitHub update check timed out. Please try again.", ex);
+        }
 
         using (response)
         {
             EnsureReleaseResponseSuccess(response);
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await using var stream = await response.Content.ReadAsStreamAsync(checkTimeoutCts.Token).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: checkTimeoutCts.Token).ConfigureAwait(false);
             var root = doc.RootElement;
 
             var tagName = GetOptionalString(root, "tag_name");
@@ -114,12 +123,9 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         var finalPath = Path.Combine(_downloadDirectory, safeFileName);
         var partPath = Path.Combine(_downloadDirectory, $"{safeFileName}.{Guid.NewGuid():N}.part");
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl);
-        request.Headers.TryAddWithoutValidation("User-Agent", "DeskOSD-Lite-Updater");
-
         try
         {
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            using var response = await SendWithValidatedRedirectsAsync(asset.DownloadUrl, cancellationToken)
                 .ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
@@ -200,9 +206,57 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
     }
 
+    private async Task<HttpResponseMessage> SendWithValidatedRedirectsAsync(
+        string initialUrl,
+        CancellationToken cancellationToken)
+    {
+        var currentUri = new Uri(initialUrl, UriKind.Absolute);
+
+        for (var hop = 0; hop <= MaxRedirects; hop++)
+        {
+            ValidateGitHubHttpsUrl(currentUri.ToString());
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
+            request.Headers.TryAddWithoutValidation("User-Agent", "DeskOSD-Lite-Updater");
+
+            var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!IsRedirectStatusCode(response.StatusCode))
+            {
+                return response;
+            }
+
+            var location = response.Headers.Location;
+            response.Dispose();
+
+            if (location is null)
+            {
+                throw new InvalidOperationException("Update server returned a redirect without a Location header.");
+            }
+
+            currentUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+        }
+
+        throw new InvalidOperationException("Too many redirects while downloading update installer.");
+    }
+
+    private static bool IsRedirectStatusCode(HttpStatusCode statusCode) => statusCode is
+        HttpStatusCode.MovedPermanently
+        or HttpStatusCode.Found
+        or HttpStatusCode.SeeOther
+        or HttpStatusCode.TemporaryRedirect
+        or HttpStatusCode.PermanentRedirect;
+
     private static HttpClient CreateDefaultHttpClient()
     {
-        return new HttpClient
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+        };
+
+        return new HttpClient(handler, disposeHandler: true)
         {
             Timeout = TimeSpan.FromMinutes(5)
         };
