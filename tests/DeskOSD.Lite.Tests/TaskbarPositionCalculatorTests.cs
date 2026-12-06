@@ -205,4 +205,26 @@ public sealed class TaskbarPositionCalculatorTests
         var rightFlyout = TaskbarPositionCalculator.CalculateFlyoutPosition(rightSnapshot, new DipRect(1871, 864, 36, 32), 312, 190);
         Assert.Equal(1858 - 8 - 312, rightFlyout.Left, 1);
     }
+
+    [Fact]
+    public void AvoidsBatteryHubSiblingAt125PercentWhenFocusAssistExpandsTrayNotify()
+    {
+        var snapshot = new TaskbarLayoutSnapshot(
+            IsTaskbarVisible: true,
+            IsFullscreenOccluded: false,
+            Edge: TaskbarEdge.Bottom,
+            PrimaryMonitorBounds: new PixelRect(0, 0, 2560, 1440),
+            PrimaryWorkArea: new PixelRect(0, 0, 2560, 1380),
+            TaskbarRect: new PixelRect(0, 1380, 2560, 1440),
+            TrayNotifyRect: new PixelRect(2251, 1380, 2560, 1440),
+            SiblingWidgetRects: [new PixelRect(2176, 1380, 2248, 1440)],
+            DpiScale: 1.25);
+
+        var result = TaskbarPositionCalculator.CalculateWidgetPosition(snapshot, manualOffsetDip: 0);
+        var phys = TaskbarPositionCalculator.ToPhysicalPixelRect(result.WidgetRect, snapshot.DpiScale);
+
+        Assert.True(result.IsVisible);
+        Assert.Equal(2131, phys.Left);
+        Assert.Equal(2171, phys.Right);
+    }
 }

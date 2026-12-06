@@ -58,4 +58,40 @@ public sealed class ReviewFixTests
         using var service = new SingleInstanceService(mutexName, pipeName);
         Assert.True(service.TryAcquirePrimaryInstance());
     }
+
+    [Theory]
+    [InlineData("XamlExplorerHostIslandWindow", true)]
+    [InlineData("MultitaskingViewFrame", true)]
+    [InlineData("TaskSwitcherWnd", true)]
+    [InlineData("TaskSwitcherOverlayWnd", true)]
+    [InlineData("Windows.UI.Core.CoreWindow", false)]
+    [InlineData("Shell_TrayWnd", false)]
+    public void IsTaskSwitcherClass_MatchesWindowsAltTabOverlaysOnly(string className, bool expected)
+    {
+        Assert.Equal(expected, Win32TaskbarAnchorService.IsTaskSwitcherClass(className));
+    }
+
+    [Fact]
+    public void IsAllowedSiblingRoot_AcceptsOnlyTopLevelOrTaskbarDescendant()
+    {
+        var tray = new IntPtr(65778);
+        var widget = new IntPtr(1836298);
+        var otherApp = new IntPtr(999999);
+
+        Assert.True(Win32TaskbarAnchorService.IsAllowedSiblingRoot(widget, widget, tray));
+        Assert.True(Win32TaskbarAnchorService.IsAllowedSiblingRoot(widget, tray, tray));
+        Assert.False(Win32TaskbarAnchorService.IsAllowedSiblingRoot(widget, otherApp, tray));
+        Assert.False(Win32TaskbarAnchorService.IsAllowedSiblingRoot(widget, IntPtr.Zero, tray));
+    }
+
+    [Fact]
+    public void IsWithinTaskbarBand_AcceptsTaskbarWidgetAndRejectsFloatingBarAboveTaskbar()
+    {
+        var taskbar = new PixelRect(0, 1380, 2560, 1440);
+        var batteryWidget = new PixelRect(2176, 1380, 2248, 1440);
+        var floatingBarAbove = new PixelRect(1800, 1330, 2100, 1382);
+
+        Assert.True(Win32TaskbarAnchorService.IsWithinTaskbarBand(batteryWidget, taskbar, TaskbarEdge.Bottom));
+        Assert.False(Win32TaskbarAnchorService.IsWithinTaskbarBand(floatingBarAbove, taskbar, TaskbarEdge.Bottom));
+    }
 }

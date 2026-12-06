@@ -133,14 +133,15 @@ public partial class TaskbarWidgetWindow : Window
 
         CurrentWidgetDipRect = anchor.WidgetRect;
 
-        if (!IsVisible)
-        {
-            Show();
-        }
-
         if (Handle != IntPtr.Zero)
         {
             var physicalBounds = TaskbarPositionCalculator.ToPhysicalPixelRect(anchor.WidgetRect, snapshot.DpiScale);
+            if (!IsVisible)
+            {
+                _anchorService.SetWindowPhysicalBoundsNoActivate(Handle, physicalBounds, promoteTopmost: false);
+                Show();
+            }
+
             var currentBounds = _anchorService.GetWindowPixelRect(Handle);
             var overlayPopupOpen = _isFlyoutOpen || IconSurface.ContextMenu?.IsOpen == true;
             var promoteTopmost = Win32TaskbarAnchorService.ShouldPromoteZOrder(
@@ -158,6 +159,11 @@ public partial class TaskbarWidgetWindow : Window
             Height = anchor.WidgetRect.Height;
             Left = anchor.WidgetRect.Left;
             Top = anchor.WidgetRect.Top;
+
+            if (!IsVisible)
+            {
+                Show();
+            }
         }
     }
 

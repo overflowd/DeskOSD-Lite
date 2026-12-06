@@ -16,6 +16,8 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
     private const uint MonitorDefaultToPrimary = 1;
     private const uint AbmGetTaskbarPos = 0x00000005;
     private const uint GwHwndPrev = 3;
+    private const uint GaRoot = 2;
+    private const int MaxZOrderWalkSteps = 2048;
     private const int DwmwaCloaked = 14;
     private const int QunsRunningD3dFullScreen = 3;
     private const int MinVisibleTaskbarThicknessPx = 12;
@@ -30,6 +32,14 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         "WorkerW"
     };
 
+    private static readonly HashSet<string> TaskSwitcherClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "XamlExplorerHostIslandWindow",
+        "MultitaskingViewFrame",
+        "TaskSwitcherWnd",
+        "TaskSwitcherOverlayWnd"
+    };
+
     private static readonly HashSet<string> IgnoredSiblingWindowClasses = new(StringComparer.OrdinalIgnoreCase)
     {
         "Shell_TrayWnd",
@@ -41,6 +51,12 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         "NotifyIconOverflowWindow",
         "TopLevelWindowForOverflowXamlIsland",
         "Xaml_WindowedPopupClass",
+        "XamlExplorerHostIslandWindow",
+        "MultitaskingViewFrame",
+        "TaskSwitcherWnd",
+        "TaskSwitcherOverlayWnd",
+        "TaskListThumbnailWnd",
+        "Shell_InputSwitchTopLevelWindow",
         "tooltips_class32",
         "TrayNotifyWnd",
         "ReBarWindow32",
@@ -60,6 +76,26 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
 
     public static bool IsFullscreenExemptClass(string className) =>
         !string.IsNullOrWhiteSpace(className) && FullscreenExemptClasses.Contains(className);
+
+    public static bool IsTaskSwitcherClass(string className) =>
+        !string.IsNullOrWhiteSpace(className) && TaskSwitcherClasses.Contains(className);
+
+    public static bool IsAllowedSiblingRoot(IntPtr hwnd, IntPtr rootHwnd, IntPtr trayHwnd) =>
+        rootHwnd != IntPtr.Zero
+        && (rootHwnd == hwnd || (trayHwnd != IntPtr.Zero && rootHwnd == trayHwnd));
+
+    public static bool IsWithinTaskbarBand(PixelRect candidate, PixelRect taskbarRect, TaskbarEdge edge)
+    {
+        if (candidate.IsEmpty || taskbarRect.IsEmpty)
+        {
+            return false;
+        }
+
+        const int tolerancePx = 16;
+        return edge is TaskbarEdge.Bottom or TaskbarEdge.Top
+            ? candidate.Top >= taskbarRect.Top - tolerancePx && candidate.Bottom <= taskbarRect.Bottom + tolerancePx
+            : candidate.Left >= taskbarRect.Left - tolerancePx && candidate.Right <= taskbarRect.Right + tolerancePx;
+    }
 
     public static bool ShouldPromoteZOrder(bool isOverlayPopupOpen, bool isAboveTaskbar) =>
         !isOverlayPopupOpen && !isAboveTaskbar;
@@ -99,7 +135,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
             ? ToPixelRect(rawNotifyRect)
             : default;
 
-        var isFullscreen = IsFullscreenOnPrimaryMonitor(monitorBounds);
+        var isFullscreen = IsFullscreenOnPrimaryMonitor(trayHwnd, monitorBounds);
         var siblings = isVisible && !isFullscreen
             ? DetectSiblingWidgets(trayHwnd, taskbarRect, trayNotifyRect, edge, ownWidgetHwnd, ownFlyoutHwnd)
             : [];
@@ -146,7 +182,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         }
 
         var cursor = GetWindow(trayHwnd, GwHwndPrev);
-        for (var steps = 0; steps < 64 && cursor != IntPtr.Zero; steps++)
+        for (var steps = 0; steps < MaxZOrderWalkSteps && cursor != IntPtr.Zero; steps++)
         {
             if (cursor == hwnd)
             {
@@ -303,7 +339,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         return visibleThickness >= MinVisibleTaskbarThicknessPx;
     }
 
-    private static bool IsFullscreenOnPrimaryMonitor(PixelRect monitorBounds)
+    private static bool IsFullscreenOnPrimaryMonitor(IntPtr trayHwnd, PixelRect monitorBounds)
     {
         if (SHQueryUserNotificationState(out var state) == 0 && state == QunsRunningD3dFullScreen)
         {
@@ -316,33 +352,103 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         }
 
         var fgHwnd = GetForegroundWindow();
-        if (fgHwnd == IntPtr.Zero || !IsWindowVisible(fgHwnd))
+        if (fgHwnd != IntPtr.Zero && IsWindowVisible(fgHwnd))
         {
-            return false;
+            GetWindowThreadProcessId(fgHwnd, out var fgPid);
+            if (fgPid != Environment.ProcessId)
+            {
+                var fgClassName = GetWindowClassName(fgHwnd);
+                if (IsTaskSwitcherClass(fgClassName) && HasVisibleFullscreenWindowOnMonitor(monitorBounds))
+                {
+                    return true;
+                }
+
+                if (!IsFullscreenExemptClass(fgClassName)
+                    && !IsTaskSwitcherClass(fgClassName)
+                    && GetWindowRect(fgHwnd, out var fgRect)
+                    && CoversMonitor(fgRect, monitorBounds))
+                {
+                    return true;
+                }
+            }
         }
 
-        GetWindowThreadProcessId(fgHwnd, out var fgPid);
-        if (fgPid == Environment.ProcessId)
-        {
-            return false;
-        }
-
-        var className = GetWindowClassName(fgHwnd);
-        if (IsFullscreenExemptClass(className))
-        {
-            return false;
-        }
-
-        if (!GetWindowRect(fgHwnd, out var fgRect))
-        {
-            return false;
-        }
-
-        return fgRect.Left <= monitorBounds.Left
-               && fgRect.Top <= monitorBounds.Top
-               && fgRect.Right >= monitorBounds.Right
-               && fgRect.Bottom >= monitorBounds.Bottom;
+        return HasFullscreenWindowAboveTaskbar(trayHwnd, monitorBounds);
     }
+
+    private static bool HasVisibleFullscreenWindowOnMonitor(PixelRect monitorBounds)
+    {
+        var ownPid = (uint)Environment.ProcessId;
+        var found = false;
+
+        EnumWindows((hwnd, _) =>
+        {
+            if (IsFullscreenCandidateWindow(hwnd, ownPid, monitorBounds))
+            {
+                found = true;
+                return false;
+            }
+
+            return true;
+        }, IntPtr.Zero);
+
+        return found;
+    }
+
+    private static bool HasFullscreenWindowAboveTaskbar(IntPtr trayHwnd, PixelRect monitorBounds)
+    {
+        if (trayHwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var ownPid = (uint)Environment.ProcessId;
+        var cursor = GetWindow(trayHwnd, GwHwndPrev);
+        for (var steps = 0; steps < MaxZOrderWalkSteps && cursor != IntPtr.Zero; steps++)
+        {
+            if (IsFullscreenCandidateWindow(cursor, ownPid, monitorBounds))
+            {
+                return true;
+            }
+
+            cursor = GetWindow(cursor, GwHwndPrev);
+        }
+
+        return false;
+    }
+
+    private static bool IsFullscreenCandidateWindow(IntPtr hwnd, uint ownPid, PixelRect monitorBounds)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+        {
+            return false;
+        }
+
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == ownPid)
+        {
+            return false;
+        }
+
+        if (IsWindowCloaked(hwnd))
+        {
+            return false;
+        }
+
+        var className = GetWindowClassName(hwnd);
+        if (IsFullscreenExemptClass(className) || IsTaskSwitcherClass(className))
+        {
+            return false;
+        }
+
+        return GetWindowRect(hwnd, out var rect) && CoversMonitor(rect, monitorBounds);
+    }
+
+    private static bool CoversMonitor(RECT rect, PixelRect monitorBounds) =>
+        rect.Left <= monitorBounds.Left
+        && rect.Top <= monitorBounds.Top
+        && rect.Right >= monitorBounds.Right
+        && rect.Bottom >= monitorBounds.Bottom;
 
     private static List<PixelRect> DetectSiblingWidgets(
         IntPtr trayHwnd,
@@ -372,6 +478,12 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
                 return;
             }
 
+            var rootHwnd = GetAncestor(hwnd, GaRoot);
+            if (!IsAllowedSiblingRoot(hwnd, rootHwnd, trayHwnd))
+            {
+                return;
+            }
+
             GetWindowThreadProcessId(hwnd, out var pid);
             if (pid == ownPid)
             {
@@ -395,7 +507,7 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
             }
 
             var rect = ToPixelRect(rawRect);
-            if (rect.IsEmpty || !rect.IntersectsWith(taskbarRect))
+            if (rect.IsEmpty || !rect.IntersectsWith(taskbarRect) || !IsWithinTaskbarBand(rect, taskbarRect, edge))
             {
                 return;
             }
@@ -438,6 +550,18 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
         if (trayHwnd != IntPtr.Zero)
         {
             EnumChildWindows(trayHwnd, (hwnd, _) =>
+            {
+                InspectCandidate(hwnd);
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        // On Windows 11, some taskbar-parented third-party widgets are skipped by EnumChildWindows(Shell_TrayWnd)
+        // when the taskbar is elevated over a fullscreen app; walking desktop children filtered by GA_ROOT catches them.
+        var desktopHwnd = GetDesktopWindow();
+        if (desktopHwnd != IntPtr.Zero)
+        {
+            EnumChildWindows(desktopHwnd, (hwnd, _) =>
             {
                 InspectCandidate(hwnd);
                 return true;
@@ -513,6 +637,12 @@ public sealed class Win32TaskbarAnchorService : ITaskbarAnchorService
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
