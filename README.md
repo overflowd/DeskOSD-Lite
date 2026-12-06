@@ -33,7 +33,7 @@ Looking for full monitor OSD controls (color temperature, input switching, prese
   - Supports **`Shift + Drag`** along the taskbar to fine-tune placement (persisted automatically; right-click **Reset Icon Position** to revert).
   - Automatically hides during fullscreen games/videos and when the taskbar auto-hides, and recovers seamlessly after `explorer.exe` restarts.
 - **Compact Multi-Monitor Selector** — Shows a clean monitor title for single-display setups and switches to a compact dropdown selector when 2+ monitors are connected, keeping the flyout height minimal.
-- **Right-Click Context Menu** — Quick access to **Refresh Monitors**, **Start with Windows** (off by default), **Reset Icon Position**, and **Exit**.
+- **Right-Click Context Menu** — Quick access to **Refresh Monitors**, **Start with Windows** (off by default), **Reset Icon Position**, **Check for Updates** (downloads and installs the latest GitHub Release directly), and **Exit**.
 
 ## Installation
 

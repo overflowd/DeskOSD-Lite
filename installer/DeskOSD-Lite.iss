@@ -46,8 +46,9 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Name: "{autoprograms}\DeskOSD-Lite"; Filename: "{app}\DeskOSD-Lite.exe"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DeskOSD-Lite"; ValueData: """{app}\DeskOSD-Lite.exe"""; Flags: uninsdeletevalue; Tasks: autostart
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "DeskOSD-Lite"; Flags: deletevalue uninsdeletevalue; Tasks: not autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DeskOSD-Lite"; ValueData: """{app}\DeskOSD-Lite.exe"""; Flags: uninsdeletevalue; Tasks: autostart; Check: not WizardSilent
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "DeskOSD-Lite"; Flags: deletevalue uninsdeletevalue; Tasks: not autostart; Check: not WizardSilent
 
 [Run]
 Filename: "{app}\DeskOSD-Lite.exe"; Description: "Launch DeskOSD-Lite"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\DeskOSD-Lite.exe"; Flags: nowait skipifnotsilent
