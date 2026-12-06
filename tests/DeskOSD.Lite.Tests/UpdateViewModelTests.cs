@@ -353,51 +353,33 @@ public sealed class UpdateViewModelTests
     [Fact]
     public void UpdateWindow_CanInitializeAndActivateAllBindings_WithoutThrowing()
     {
-        Exception? threadException = null;
-        var thread = new Thread(() =>
+        WpfTestHost.Run(() =>
         {
-            try
+            var service = new FakeUpdateService
             {
-                var service = new FakeUpdateService
-                {
-                    CheckResult = new UpdateCheckResult(
-                        IsUpdateAvailable: false,
-                        CurrentVersion: new Version(1, 1, 0, 0),
-                        LatestVersion: new Version(1, 1, 0, 0),
-                        TagName: "v1.1.0",
-                        ReleaseNotes: string.Empty,
-                        ReleaseUrl: "https://github.com/overflowd/DeskOSD-Lite/releases/tag/v1.1.0",
-                        InstallerAsset: null)
-                };
+                CheckResult = new UpdateCheckResult(
+                    IsUpdateAvailable: false,
+                    CurrentVersion: new Version(1, 1, 0, 0),
+                    LatestVersion: new Version(1, 1, 0, 0),
+                    TagName: "v1.1.0",
+                    ReleaseNotes: string.Empty,
+                    ReleaseUrl: "https://github.com/overflowd/DeskOSD-Lite/releases/tag/v1.1.0",
+                    InstallerAsset: null)
+            };
 
-                var app = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                if (!app.Resources.Contains("BoolToVisibility"))
-                {
-                    app.Resources["BoolToVisibility"] = new BooleanToVisibilityConverter();
-                }
-
-                using var vm = new UpdateViewModel(service, new Version(1, 1, 0), _ => { });
-                var window = new UpdateWindow(vm);
-                window.WindowStartupLocation = WindowStartupLocation.Manual;
-                window.Left = -10000;
-                window.Top = -10000;
-                window.ShowInTaskbar = false;
-
-                window.Show();
-                window.UpdateLayout();
-                window.Close();
-            }
-            catch (Exception ex)
+            using var vm = new UpdateViewModel(service, new Version(1, 1, 0), _ => { });
+            var window = new UpdateWindow(vm)
             {
-                threadException = ex;
-            }
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false
+            };
+
+            window.Show();
+            window.UpdateLayout();
+            window.Close();
         });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        Assert.Null(threadException);
     }
 
     private sealed class FakeUpdateService : IUpdateService

@@ -1,4 +1,10 @@
+using System.Windows;
+using System.Windows.Controls;
 using DeskOSD.Lite.App.Services;
+using DeskOSD.Lite.App.ViewModels;
+using DeskOSD.Lite.App.Views;
+using DeskOSD.Lite.Core.Models;
+using DeskOSD.Lite.Core.Services;
 
 namespace DeskOSD.Lite.Tests;
 
@@ -93,5 +99,66 @@ public sealed class ReviewFixTests
 
         Assert.True(Win32TaskbarAnchorService.IsWithinTaskbarBand(batteryWidget, taskbar, TaskbarEdge.Bottom));
         Assert.False(Win32TaskbarAnchorService.IsWithinTaskbarBand(floatingBarAbove, taskbar, TaskbarEdge.Bottom));
+    }
+
+    [Fact]
+    public void FlyoutWindow_RefreshButtonUsesTextFontForTooltipNotIconFont()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var service = new NoOpMonitorService();
+            var store = new NoOpSettingsStore();
+            using var vm = new FlyoutViewModel(service, store, TimeSpan.Zero);
+            var window = new FlyoutWindow(vm, new Win32TaskbarAnchorService(), () => null);
+
+            var refreshButton = FindVisualOrLogicalChild<Button>(
+                window,
+                b => b.ToolTip is string tip && tip.Contains("Refresh", StringComparison.OrdinalIgnoreCase));
+
+            Assert.NotNull(refreshButton);
+            Assert.DoesNotContain("MDL2", refreshButton!.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    private static T? FindVisualOrLogicalChild<T>(DependencyObject root, Func<T, bool> predicate)
+        where T : DependencyObject
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is T typed && predicate(typed))
+            {
+                return typed;
+            }
+
+            if (child is DependencyObject dep)
+            {
+                var nested = FindVisualOrLogicalChild(dep, predicate);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private sealed class NoOpMonitorService : ILiteMonitorService
+    {
+        public Task<IReadOnlyList<MonitorInfo>> GetMonitorsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<MonitorInfo>>([]);
+        public Task<MonitorBrightnessContrast> ReadBrightnessContrastAsync(string monitorId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<bool> SetBrightnessAsync(string monitorId, ushort value, bool coalesce = true, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+        public Task<bool> SetContrastAsync(string monitorId, ushort value, bool coalesce = true, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class NoOpSettingsStore : ISettingsStore
+    {
+        public LiteSettings Load() => new();
+        public void Save(LiteSettings settings) { }
     }
 }
