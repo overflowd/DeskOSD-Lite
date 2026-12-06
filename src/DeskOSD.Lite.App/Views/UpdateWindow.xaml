@@ -1,0 +1,83 @@
+<Window x:Class="DeskOSD.Lite.App.Views.UpdateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeskOSD-Lite Update"
+        Icon="pack://application:,,,/Assets/deskosd-lite.ico"
+        Width="400"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True"
+        FontFamily="Segoe UI"
+        FontSize="13"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing">
+
+    <StackPanel Margin="20,18,20,18">
+        <TextBlock Text="{Binding Title}"
+                   FontSize="16"
+                   FontWeight="SemiBold" />
+
+        <TextBlock Text="{Binding Message}"
+                   TextWrapping="Wrap"
+                   Margin="0,8,0,0"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+        <Border Visibility="{Binding HasReleaseNotes, Converter={StaticResource BoolToVisibility}}"
+                Margin="0,12,0,0"
+                Padding="10,8"
+                CornerRadius="6"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <ScrollViewer MaxHeight="130"
+                          VerticalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding ReleaseNotes}"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </ScrollViewer>
+        </Border>
+
+        <ProgressBar Height="4"
+                     Margin="0,14,0,0"
+                     Minimum="0"
+                     Maximum="100"
+                     Value="{Binding DownloadProgress}"
+                     IsIndeterminate="{Binding IsProgressIndeterminate}"
+                     Visibility="{Binding ShowProgressBar, Converter={StaticResource BoolToVisibility}}" />
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,18,0,0">
+            <Button Content="Update Now"
+                    Command="{Binding UpdateNowCommand}"
+                    Visibility="{Binding ShowUpdateButton, Converter={StaticResource BoolToVisibility}}"
+                    IsDefault="True"
+                    MinWidth="96"
+                    Padding="14,6"
+                    Margin="0,0,8,0" />
+
+            <Button Content="Retry"
+                    Command="{Binding RetryCommand}"
+                    Visibility="{Binding ShowRetryButton, Converter={StaticResource BoolToVisibility}}"
+                    MinWidth="84"
+                    Padding="14,6"
+                    Margin="0,0,8,0" />
+
+            <Button Content="Cancel"
+                    Command="{Binding CancelCommand}"
+                    Visibility="{Binding ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
+                    IsCancel="True"
+                    MinWidth="84"
+                    Padding="14,6" />
+
+            <Button Content="{Binding CloseButtonText}"
+                    Command="{Binding CloseCommand}"
+                    Visibility="{Binding ShowCloseButton, Converter={StaticResource BoolToVisibility}}"
+                    MinWidth="84"
+                    Padding="14,6" />
+        </StackPanel>
+    </StackPanel>
+</Window>

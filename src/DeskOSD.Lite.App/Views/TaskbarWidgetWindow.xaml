@@ -35,6 +35,10 @@
                           Click="StartWithWindowsMenuItem_Click" />
                 <MenuItem Header="Reset Icon Position" Click="ResetPositionMenuItem_Click" />
                 <Separator />
+                <MenuItem x:Name="CheckForUpdatesMenuItem"
+                          Header="Check for Updates"
+                          Click="CheckForUpdatesMenuItem_Click" />
+                <Separator />
                 <MenuItem Header="Exit" Click="ExitMenuItem_Click" />
             </ContextMenu>
         </Border.ContextMenu>

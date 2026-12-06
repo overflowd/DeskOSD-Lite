@@ -43,6 +43,7 @@ public partial class TaskbarWidgetWindow : Window
 
     public event EventHandler? ToggleFlyoutRequested;
     public event EventHandler? RefreshRequested;
+    public event EventHandler? CheckForUpdatesRequested;
     public event EventHandler? ExitRequested;
 
     public IntPtr Handle { get; private set; }
@@ -349,6 +350,11 @@ public partial class TaskbarWidgetWindow : Window
         _manualOffsetDip = 0;
         PersistManualOffset(0);
         SyncPositionNow();
+    }
+
+    private void CheckForUpdatesMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        CheckForUpdatesRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
