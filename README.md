@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/overflowd/DeskOSD-Lite/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/overflowd/DeskOSD-Lite/ci.yml?branch=main&label=CI&style=flat-square" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-222222?style=flat-square&logo=windows" alt="Windows 10 / 11" />
   <img src="https://img.shields.io/badge/.NET-9.0%20WPF-444444?style=flat-square&logo=dotnet" alt=".NET 9 WPF" />
   <img src="https://img.shields.io/badge/Protocol-DDC%2FCI%20(0x10%20%2F%200x12)-666666?style=flat-square" alt="DDC/CI 0x10 / 0x12" />
