@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-222222?style=flat-square&logo=windows" alt="Windows 10 / 11" />
   <img src="https://img.shields.io/badge/.NET-9.0%20WPF-444444?style=flat-square&logo=dotnet" alt=".NET 9 WPF" />
   <img src="https://img.shields.io/badge/Protocol-DDC%2FCI%20(0x10%20%2F%200x12)-666666?style=flat-square" alt="DDC/CI 0x10 / 0x12" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-333333?style=flat-square" alt="MIT License" /></a>
 </p>
 
 ---
@@ -87,3 +88,7 @@ DeskOSD-Lite/
 ```
 
 Settings are stored locally at `%LocalAppData%\DeskOSD-Lite\settings.json`.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
